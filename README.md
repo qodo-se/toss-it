@@ -95,11 +95,13 @@ transit. There is no encryption at rest and no end-to-end encryption.
 
 ## How it works
 
-Four files, one runtime dependency (`ws`), no build step.
+Six files, one runtime dependency (`ws`), no build step.
 
 ```
 server.js            HTTP + WebSocket relay, upload/download, TTL janitor
-public/index.html    the whole frontend — markup, styles, vanilla JS
+public/index.html    frontend markup
+public/styles.css    frontend styles
+public/app.js        frontend logic, vanilla JS
 Dockerfile           node:22-alpine, non-root, production deps only
 docker-compose.yml
 ```
