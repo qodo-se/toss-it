@@ -229,13 +229,18 @@
     }
   }
 
+  let copyFlashTimer = null;
+
   async function copyComposer() {
     const text = els.text.value;
     if (!text.trim()) return toast('Nothing to copy.');
     const { ok, error } = await writeClipboard(text);
     if (!ok) return toast(`Copy failed: ${error?.message || error}`);
     els.copyBtn.classList.add('ok');
-    setTimeout(() => els.copyBtn.classList.remove('ok'), 1600);
+    // Restart the flash on a repeat click — the previous timer would otherwise
+    // clear the check icon partway through the new one.
+    clearTimeout(copyFlashTimer);
+    copyFlashTimer = setTimeout(() => els.copyBtn.classList.remove('ok'), 1600);
   }
 
   function selectComposer() {
