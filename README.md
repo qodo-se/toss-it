@@ -19,6 +19,10 @@ No accounts, no pairing, no install, no app. One small container, one global roo
   `Mac Chrome 3f9a`, `iPhone Safari b21c` — from the device, the browser, and a short
   id off the connection, so two tabs of the same browser are still distinct. Nothing is
   remembered between connections; you can rename a device inline for the session.
+- **Shared pad.** One global text area that every connected browser sees and can edit, synced
+  live as you type. No picking a device, no send button — a browser that joins late gets the
+  current contents straight away, and anyone can Clear it for everyone. It lives in memory
+  only, so it's empty again after a restart.
 - **Text.** Pick a device, paste or type, send. It lands in that device's inbox with a
   Copy button (which works over plain HTTP too, not just HTTPS).
 - **Files.** Pick a device, then choose files or drag them anywhere onto the page. The

@@ -101,6 +101,22 @@ function deliver(peer, item) {
   return send(peer.ws, { type: 'inbox', item });
 }
 
+// ---------------------------------------------------------------- pad
+
+/**
+ * The one global scratchpad. Sync is whole-document last-write-wins; `rev`
+ * exists only so a client that fell behind for a moment can be told to resync
+ * instead of overwriting whatever landed while it was away.
+ */
+const pad = { text: '', rev: 0, updatedAt: Date.now() };
+
+/** Push the current pad to every connected peer except the one that wrote it. */
+function broadcastPad(exceptId) {
+  for (const peer of peers.values()) {
+    send(peer.ws, { type: 'pad', text: pad.text, rev: pad.rev });
+  }
+}
+
 // ---------------------------------------------------------------- http
 
 const CONTENT_TYPES = {
@@ -365,6 +381,7 @@ wss.on('connection', (ws, req) => {
     type: 'welcome',
     you: { id: peer.id, name: peer.name },
     peers: peerList(peer.id),
+    pad: { text: pad.text, rev: pad.rev },
     limits: { maxFileBytes: MAX_FILE_BYTES, fileTtlMinutes: FILE_TTL_MINUTES },
   });
   broadcastPeers();
@@ -385,6 +402,27 @@ wss.on('connection', (ws, req) => {
       peer.name = name;
       send(ws, { type: 'renamed', name });
       return broadcastPeers();
+    }
+
+    if (message?.type === 'pad') {
+      if (typeof message.text !== 'string') {
+        return send(ws, { type: 'error', message: 'Pad update must be text.' });
+      }
+
+      // The client says which revision it was editing from. If that is behind
+      // what we hold, hand it the authoritative copy instead of taking the write.
+      const rev = Number.isInteger(message.rev) ? message.rev : 0;
+      if (rev < pad.rev) {
+        return send(ws, { type: 'pad', text: pad.text, rev: pad.rev });
+      }
+
+      pad.text = message.text;
+      pad.rev = rev + 1;
+      pad.updatedAt = Date.now();
+
+      send(ws, { type: 'pad-ack', rev: pad.rev });
+      broadcastPad(peer.id);
+      return;
     }
 
     if (message?.type === 'text') {
