@@ -6,12 +6,13 @@
     name: $('name'), status: $('status'), statusText: $('status-text'),
     peerList: $('peer-list'), peerEmpty: $('peer-empty'),
     text: $('text'), sendText: $('send-text'), file: $('file'),
+    pad: $('pad'), clearPad: $('clear-pad'),
     copyBtn: $('copy-text'), selectAllBtn: $('select-all'), pasteBtn: $('paste-text'),
     uploads: $('uploads'), inbox: $('inbox'), inboxEmpty: $('inbox-empty'),
     toast: $('toast'),
   };
 
-  const state = { me: null, peers: [], selected: null, limits: {}, pendingText: null };
+  const state = { me: null, peers: [], selected: null, limits: {}, pendingText: null, padRev: 0 };
   let ws = null;
   let attempts = 0;
 
@@ -260,6 +261,36 @@
     appendToComposer(text);
   }
 
+  // ------------------------------------------------------------- shared pad
+
+  const PAD_DEBOUNCE_MS = 150;
+  let padTimer = null;
+
+  /** Write the server's copy into the textarea without stealing the caret. */
+  function applyPad(text, rev) {
+    state.padRev = rev;
+    if (els.pad.value === text) return;
+
+    const start = els.pad.selectionStart;
+    const end = els.pad.selectionEnd;
+    els.pad.value = text;
+    if (document.activeElement === els.pad) {
+      els.pad.setSelectionRange(Math.min(start, text.length), Math.min(end, text.length));
+    }
+  }
+
+  function sendPad() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'pad', text: els.pad.value, rev: state.padRev }));
+  }
+
+  function clearPad() {
+    if (!els.pad.value) return;
+    els.pad.value = '';
+    sendPad();
+    els.pad.focus();
+  }
+
   // ------------------------------------------------------------- sending
 
   function sendText() {
@@ -375,6 +406,7 @@
           state.me = message.you;
           state.limits = message.limits || {};
           state.peers = message.peers || [];
+          applyPad(message.pad?.text || '', message.pad?.rev || 0);
           if (document.activeElement !== els.name) els.name.value = state.me.name;
           renderPeers();
           refineDeviceName();
@@ -386,6 +418,12 @@
         case 'renamed':
           if (state.me) state.me.name = message.name;
           if (document.activeElement !== els.name) els.name.value = message.name;
+          break;
+        case 'pad':
+          applyPad(message.text, message.rev);
+          break;
+        case 'pad-ack':
+          state.padRev = message.rev;
           break;
         case 'inbox':
           if (message.item.kind === 'text') renderText(message.item);
@@ -423,6 +461,12 @@
   els.copyBtn.addEventListener('click', copyComposer);
   els.selectAllBtn.addEventListener('click', selectComposer);
   els.pasteBtn.addEventListener('click', pasteComposer);
+  els.clearPad.addEventListener('click', clearPad);
+
+  els.pad.addEventListener('input', () => {
+    // Coalesce a burst of keystrokes into a single update.
+    padTimer = setTimeout(sendPad, PAD_DEBOUNCE_MS);
+  });
 
   els.text.addEventListener('keydown', (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
